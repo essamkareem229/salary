@@ -1,0 +1,101 @@
+# تنبيه ٨ الصبح و٤ العصر بتوقيت القاهرة (ماعدا الجمعة).
+# GitHub ممكن يأخر المواعيد شوية، فبيشتغل كل ٢٠ دقيقة في الساعات دي ويبعت مرة واحدة بس في اليوم لكل تنبيه.
+name: alerts
+on:
+  schedule:
+    - cron: '*/20 5-8,13-16 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/alerts.yml', 'push/send.mjs']
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: alerts
+  cancel-in-progress: false
+
+jobs:
+  alerts:
+    if: github.event_name != 'issues' || (github.event.issue.user.login == github.repository_owner && contains(github.event.issue.title, 'alerts'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: install web-push
+        run: npm i --no-save --no-package-lock --prefix push web-push@3.6.7
+
+      - name: restore keys
+        id: keys
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.vapid
+          key: vapid-v1
+
+      - name: make keys (first time only)
+        run: node push/send.mjs gen
+
+      - name: save keys
+        if: steps.keys.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.vapid
+          key: vapid-v1
+
+      - name: add this phone
+        if: github.event_name == 'issues'
+        env:
+          BODY: ${{ github.event.issue.body }}
+        run: node push/send.mjs add
+
+      - name: is it time?
+        id: slot
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: node push/send.mjs slot >> "$GITHUB_OUTPUT"
+
+      - name: already sent today?
+        id: sent
+        if: steps.slot.outputs.slot != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.sent
+          key: sent-${{ steps.slot.outputs.tag }}
+          lookup-only: true
+
+      - name: send
+        if: steps.slot.outputs.slot != '' && steps.sent.outputs.cache-hit != 'true'
+        run: |
+          node push/send.mjs send "${{ steps.slot.outputs.slot }}"
+          mkdir -p ~/.sent && date -u > ~/.sent/at
+
+      - name: remember it was sent
+        if: steps.slot.outputs.slot != '' && steps.sent.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.sent
+          key: sent-${{ steps.slot.outputs.tag }}
+
+      - name: save changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # GitHub بيوقف المواعيد لو المستودع فضل ٦٠ يوم من غير أي تغيير
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 45 * 86400 )) ]; then date -u +%F > push/alive.txt; fi
+          for f in push/subs.json push/vapid-public.txt push/alive.txt; do if [ -f "$f" ]; then git add "$f"; fi; done
+          if ! git diff --cached --quiet; then git commit -m "alerts: update" && git push; fi
+
+      - name: close the request
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue close "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --comment "تمام، الموبايل ده اتسجل في التنبيهات."
