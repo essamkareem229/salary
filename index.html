@@ -702,6 +702,7 @@ html[data-theme=dark] nav.tabs{background:#0b1016;-webkit-backdrop-filter:none;b
 html nav.tabs button,html[data-theme=dark] nav.tabs button{font-size:12.5px;font-weight:700;padding:4px 0 2px;gap:4px;min-height:56px}
 html nav.tabs button .pill,html[data-theme=dark] nav.tabs button .pill{width:60px;height:34px;border-radius:17px;display:flex;align-items:center;justify-content:center}
 nav.tabs button svg{width:26px;height:26px}
+body:has(#sheet .sheetbg) nav.tabs,body:has(#slipview) nav.tabs{display:none}
 html nav.tabs button,html[data-theme=dark] nav.tabs button{white-space:nowrap;line-height:1.1}
 body{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 html[data-theme=dark] .fab,#listen,#toast{bottom:calc(100px + env(safe-area-inset-bottom))}
@@ -1090,6 +1091,7 @@ function openDay(date){
 function daySheet(date){const st=window._st;const [y,m,d]=date.split('-').map(Number);const dow=new Date(y,m-1,d).getDay();
   return `<div class="sheetbg" onclick="if(event.target===this){sheet=null;render()}"><div class="sheet"><button class="sheet-x" aria-label="${LT('قفل','Close')}" onclick="sheet=null;render()">×</button><h3>${DAYN[dow]} ${d}/${m}/${y}</h3>
   ${st.ci?`<div class="small" style="margin:-2px 0 10px">📍 ${LT('اتسجل تلقائي من الموقع','Recorded automatically from your location')}${st.ci.in?` · ${LT('دخول','in')} ${st.ci.in}`:''}${st.ci.out?` · ${LT('خروج','out')} ${st.ci.out}`:''}${(!st.ci.out)?` · ${LT('الاضافي لسه مش محسوب','overtime not counted yet')}`:''}</div>`:''}
+  ${(()=>{if(st.type)return '';const L=lastWork(date);if(!L)return '';return `<button class="btn" style="margin:0 0 10px" onclick="sameAsLast()">${LT('زي آخر يوم','Same as last day')}: ${L.type}${L.ot?` · ${LT('اوفر','overtime')} ${L.ot}`:''}</button>`})()}
   <div class="chips">${TYPES.map(t=>`<button class="${st.type===t?'on':''}" onclick="pick('${t}')">${t}</button>`).join('')}</div>
   <label>الاضافي بالوقت: من الساعة (بعد الضهر) / الى الساعة</label>
   <div style="display:flex;gap:8px"><input id="tf" type="number" inputmode="decimal" step="0.5" placeholder="من (4)" value="${st.from}" oninput="_st.from=this.value;_st.dayH=undefined;_st.nightH=undefined;tsync()"><input id="tt" type="number" inputmode="decimal" step="0.5" placeholder="الى (8)" value="${st.to}" oninput="_st.to=this.value;_st.dayH=undefined;_st.nightH=undefined;tsync()"></div>
@@ -1099,6 +1101,9 @@ function daySheet(date){const st=window._st;const [y,m,d]=date.split('-').map(Nu
   <label>اذن بالدقائق</label><input id="pm" type="number" inputmode="numeric" min="0" value="${st.perm}" oninput="_st.perm=this.value">
   <label>الوجبة (سيبها فاضية للحساب التلقائي)</label><input id="ml" type="number" inputmode="numeric" min="0" value="${st.meal}" oninput="_st.meal=this.value">
   <button class="btn" onclick="saveDay()">حفظ</button><button class="btn red" onclick="clearDay()">مسح اليوم</button></div></div>`}
+// آخر يوم حضور قبل اليوم ده (لحد أسبوعين)، عشان "زي آخر يوم"
+function lastWork(date){const [y,m,d]=date.split('-').map(Number);for(let i=1;i<=14;i++){const x=new Date(y,m-1,d-i);const k=x.getFullYear()+'-'+pad(x.getMonth()+1)+'-'+pad(x.getDate());const e=getDay(k);if(e&&e.type==='حضور')return e}return null}
+function sameAsLast(){const L=lastWork(_date);if(!L)return;const e={type:L.type};if(L.ot!==undefined)e.ot=L.ot;if(L.from!==undefined&&L.to!==undefined){e.from=L.from;e.to=L.to}setDay(_date,e);sheet=null;render()}
 function splitText(date,st){const e=cleanEntry(st);const key=periodKeyFor(new Date(date.slice(0,4),Number(date.slice(5,7))-1,Number(date.slice(8))));
   const tmp={periods:{[key]:{days:{[date]:e}}},settings:data.settings};const row=calcPeriod(tmp,key).rows.find(r=>r.date===date);
   if(!st.type)return LT('اختار نوع اليوم الأول عشان الاضافي يتحسب','Pick the day type first so overtime is counted');if(st.type!=='حضور'&&st.type!=='اجازة رسمية')return LT('الاضافي مش بيتحسب في اليوم ده','Overtime does not count on this day');if(!row||!row.B)return 'نهاري: 0 · ليلي: 0';const RT=rateFor(data,key);return 'نهاري: '+row.day+' '+hrsW(row.day)+' (×'+RT.m1+') · ليلي: '+row.night+' '+hrsW(row.night)+' (×'+RT.m2+')'}
@@ -1308,8 +1313,19 @@ function devLabel(){const S=data.settings=data.settings||{};S.push=S.push||{};if
 function devPlat(){const u=navigator.userAgent||'';if(/iphone|ipad|ipod/i.test(u)||(/macintosh/i.test(u)&&navigator.maxTouchPoints>1))return 'ios';if(/android/i.test(u))return 'android';return 'web'}
 function pushPost(sub){if(!PUSH_API)return Promise.resolve();try{const body=JSON.stringify({t:PUSH_TK,sub:sub,label:devLabel(),platform:devPlat()});
  return fetch(PUSH_API,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:body}).catch(function(){})}catch(e){return Promise.resolve()}}
-async function pushEnsure(){const r=await navigator.serviceWorker.ready;let s=await r.pushManager.getSubscription();
- if(!s)s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToBytes(VAPID_PUB)});return s}
+const ALERTS_REPO='essamkareem229/salary';
+async function pushKey(){const r=await fetch('push/vapid-public.txt',{cache:'no-store'});if(!r.ok)throw new Error('key');const k=(await r.text()).trim();if(!/^[A-Za-z0-9_-]{60,}$/.test(k))throw new Error('key');return k}
+function sameKey(sub,k){try{const a=new Uint8Array(sub.options.applicationServerKey),b=b64ToBytes(k);if(a.length!==b.length)return false;for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;return true}catch(e){return true}}
+async function pushEnsure(){const r=await navigator.serviceWorker.ready;const k=await pushKey();let s=await r.pushManager.getSubscription();
+ if(s&&!sameKey(s,k)){try{await s.unsubscribe()}catch(e){}s=null}
+ if(!s)s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToBytes(k)});return s}
+function pushRegUrl(sub){return 'https://github.com/'+ALERTS_REPO+'/issues/new?title='+encodeURIComponent('alerts')+'&body='+encodeURIComponent(JSON.stringify(sub))}
+// البيانات المنقولة من التطبيق القديم فيها اشتراك مش بتاع الموبايل ده: نعتبر التنبيه مقفول لحد ما يتشغل هنا
+function pushSync(){try{const P=(data.settings||{}).push;if(!P||!P.on)return;if(!pushSup()){P.on=false;save();return}
+ navigator.serviceWorker.ready.then(r=>r.pushManager.getSubscription()).then(sub=>{if(!sub||!P.sub||sub.endpoint!==P.sub.endpoint){data.settings.push={on:false,label:P.label};save();if(tab==='settings')render()}}).catch(()=>{})}catch(e){}}
+document.addEventListener('DOMContentLoaded',()=>{setTimeout(pushSync,500)});
+function pushRegister(){const P=(data.settings||{}).push||{};if(!P.sub)return;window.open(pushRegUrl(P.sub),'_blank')}
+async function pushCheckReg(){try{const P=(data.settings||{}).push||{};if(!P.on||!P.sub||P.reg)return;const r=await fetch('push/subs.json',{cache:'no-store'});if(!r.ok)return;const a=await r.json();if(Array.isArray(a)&&a.some(x=>x&&x.endpoint===P.sub.endpoint)){P.reg=true;save();if(tab==='settings')render()}}catch(e){}}
 async function pushAuto(){const S=data.settings=data.settings||{};
  if(!pushSup()){alert(LT('المتصفح مش بيدعم التنبيهات','This browser does not support notifications'));return}
  try{
@@ -1317,8 +1333,8 @@ async function pushAuto(){const S=data.settings=data.settings||{};
   if(p!=='granted')p=await Notification.requestPermission();
   if(p!=='granted'){alert(LT('لازم توافق على الإشعارات ف إعدادات الموبايل','Allow notifications first'));return}
   const sub=await pushEnsure();const lab=devLabel();
-  S.push={on:true,sub:sub.toJSON(),label:lab,posted:Date.now()};save();render();
-  pushPost(sub.toJSON());
+  const sj=sub.toJSON();const old=S.push||{};S.push={on:true,sub:sj,label:lab,reg:!!(old.reg&&old.sub&&old.sub.endpoint===sj.endpoint)};save();render();
+  if(!S.push.reg)pushRegister();
  }catch(e){alert(LT('مقدرتش أشغل التنبيه: ','Could not turn it on: ')+e.message)}}
 function pushHeal(){if(!PUSH_API)return;try{const S=data.settings||{};const P=S.push||{};
  if(P.on===false)return;
@@ -1327,12 +1343,13 @@ function pushHeal(){if(!PUSH_API)return;try{const S=data.settings||{};const P=S.
  navigator.serviceWorker.ready.then(async function(r){const sub=await pushEnsure();const lab=devLabel();
   const S2=data.settings=data.settings||{};S2.push={on:true,sub:sub.toJSON(),label:lab,posted:Date.now()};save();
   pushPost(sub.toJSON())}).catch(function(){})}catch(e){}}
-function pushCard(){if(!PUSH_API)return '';const on=pushOn();
- const sup=pushSup();
- return `<div class="card"><h2>${LT('تنبيه ٨ الصبح و٤ العصر','Morning and afternoon alerts')}</h2><div class="small">${LT('٨ الصبح: رسالة واحدة لو لسه مسجلتش يومك. ٤ العصر: بيسألك لو قاعد اوفر تايم، وبييجي حتى لو اليوم متسجل. مفيش أي حاجة عن فلوسك بتطلع برة الموبايل.','One message at 8 PM, and only if you have not logged your day: "Salary: log your day". Nothing about your pay leaves the phone.')}</div>
- <button class="btn ${on?'sec':''}" onclick="pushToggle()"><span>${on?LT('اقفل التنبيه','Turn off'):LT('شغّل التنبيه','Turn on')}</span></button>
- ${on?`<div class="small">${LT('التنبيه شغال ومتسجل.','On and registered.')}</div>`:`<div class="small">${LT('مفيش أي كود تبعته. دوسة واحدة وخلاص.','No code to send. One tap and it is done.')}</div>`}
- ${sup?'':`<div class="small">${LT('المتصفح ده مش بيدعم التنبيهات.','This browser does not support notifications.')}</div>`}</div>`}
+function pushCard(){const on=pushOn();const sup=pushSup();const P=(data.settings||{}).push||{};
+ if(on&&!P.reg)setTimeout(pushCheckReg,0);
+ const st=!sup?`<div class="small">${LT('التنبيهات بتشتغل لما تفتح التطبيق من أيقونته على الشاشة الرئيسية (الآيفون لازم iOS 16.4 أو أحدث).','Alerts work when you open the app from its Home Screen icon (iPhone needs iOS 16.4 or later).')}</div>`
+  :!on?`<button class="btn" onclick="pushToggle()"><span>${LT('شغّل التنبيه','Turn on')}</span></button>`
+  :!P.reg?`<div class="small"><b>${LT('خطوة أخيرة:','Last step:')}</b> ${LT('دوس "سجّل الموبايل"، هيفتح GitHub، دوس Create (أو Submit new issue). بعد دقيقة هيجيلك تنبيه تجربة.','Tap "Register this phone". GitHub opens; tap Create (or Submit new issue). A test alert arrives about a minute later.')}</div><button class="btn" onclick="pushRegister()"><span>${LT('سجّل الموبايل','Register this phone')}</span></button><button class="btn sec" onclick="pushToggle()"><span>${LT('اقفل التنبيه','Turn off')}</span></button>`
+  :`<div class="small">${LT('التنبيه شغال على الموبايل ده ✓','Alerts are on for this phone ✓')}</div><button class="btn sec" onclick="pushToggle()"><span>${LT('اقفل التنبيه','Turn off')}</span></button>`;
+ return `<div class="card"><h2>${LT('تنبيه ٨ الصبح و٤ العصر','Alerts at 8 AM and 4 PM')}</h2><div class="small">${LT('٨ الصبح لو لسه مسجلتش يومك، و٤ العصر بيسألك لو قاعد اوفر تايم. ماعدا الجمعة، وممكن يتأخر شوية عن معاده. مفيش أي حاجة عن فلوسك بتطلع برة الموبايل.','8 AM if you have not logged your day, and 4 PM to ask about overtime. Not on Fridays, and it can come a little late. Nothing about your pay leaves the phone.')}</div>${st}</div>`}
 async function pushToggle(){const S=data.settings=data.settings||{};
  if(pushOn()){try{const r=await navigator.serviceWorker.ready;const s=await r.pushManager.getSubscription();if(s)await s.unsubscribe()}catch(e){}
   S.push={on:false,off:1,label:S.push&&S.push.label};save();render();return}

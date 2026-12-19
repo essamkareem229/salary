@@ -1,4 +1,4 @@
-const C='salary-v9';const F=['./','index.html','manifest.json','icon-192.png','icon-512.png','icon-180.png','fonts/inter.woff2','fonts/cairo-ar.woff2'];
+const C='salary-v11';const F=['./','index.html','manifest.json','icon-192.png','icon-512.png','icon-180.png','fonts/inter.woff2','fonts/cairo-ar.woff2'];
 // التثبيت: لو نزل ملف وفشل، منسيبش العامل الجديد معلق في التثبيت
 self.addEventListener('install',e=>{e.waitUntil((async()=>{try{const c=await caches.open(C);await c.addAll(F.map(u=>new Request(u,{cache:'reload'}))).catch(()=>c.add(new Request('index.html',{cache:'reload'})).catch(()=>{}))}catch(x){}try{await self.skipWaiting()}catch(x){}})())});
 // التفعيل: مسح الكاش القديم مالوش انهيار، والـ claim بيحصل دايماً
@@ -6,7 +6,7 @@ self.addEventListener('activate',e=>{const keep=[C,'att-state','pushlog'];e.wait
 // الكاش الاول: الصفحة بتفتح من النسخة المحفوظة على طول، والنسخة الجديدة بتنزل في الخلفية وبتشتغل مع الفتحة الجاية
 // وفي حالة واحدة بس بنروح للشبكة: لو الكاش علّق اكتر من 6 ثواني، عشان الصفحة ماتفضلش معلقة
 const T=ms=>new Promise(r=>setTimeout(()=>r(null),ms));
-self.addEventListener('fetch',e=>{const req=e.request;if(req.method!=='GET')return;const nav=req.mode==='navigate';
+self.addEventListener('fetch',e=>{const req=e.request;if(req.method!=='GET')return;if(new URL(req.url).pathname.indexOf('/push/')>=0)return;const nav=req.mode==='navigate';
  e.respondWith((async()=>{
   try{const r=await Promise.race([caches.open(C).then(c=>(nav?c.match('index.html',{ignoreSearch:true}):c.match(req,{ignoreSearch:true})).then(hit=>hit||fetch(req).then(r=>{if(r&&r.ok){const cp=r.clone();c.put(nav?'index.html':req,cp).catch(()=>{})}return r}).catch(()=>c.match('index.html')))),T(6000)]);if(r)return r}catch(x){}
   try{const r=await fetch(req);return r}catch(x){}
