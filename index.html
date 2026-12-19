@@ -1144,6 +1144,7 @@ function editRules(){const s=prompt('اكتب القواعد: كل سطر "تا�
   if(!s)return;try{const a=s.split(/\n|;/).map(l=>l.trim()).filter(Boolean).map(l=>{const [from,t,n]=l.split(',');if(!/^\d{4}-\d\d-\d\d$/.test(from)||isNaN(t)||isNaN(n))throw 0;return {from,t:Number(t),n:Number(n)}}).sort((a,b)=>a.from<b.from?-1:1);data.settings.otRules=a;save();render()}catch(e){alert('الصيغة غلط')}}
 document.addEventListener('DOMContentLoaded',()=>{applyLang();render();try{checkHashImport()}catch(e){}window.addEventListener('hashchange',()=>{try{checkHashImport()}catch(e){}});if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(rg=>{window._rg=rg;rg.update().catch(()=>{})}).catch(()=>{});try{pushHeal()}catch(e){}});
 // التحديث بينزل في الخلفية وبيشتغل مع الفتحة الجاية، من غير إعادة تحميل في نص الفتح
+if('serviceWorker'in navigator&&navigator.serviceWorker.controller){let _rl=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(_rl)return;_rl=true;const busy=(typeof sheet!=='undefined'&&sheet)||document.getElementById('slipview')||(document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName));if(!busy)location.reload()})}
 if('serviceWorker'in navigator)document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')return;navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{})})
 
 
@@ -1479,8 +1480,8 @@ function slipsView() {
    <div class="small">${LT('صوّر القسيمة. بتتحفظ على موبايلك بس، ومحدش بيشوفها غيرك. لو هتمسح التطبيق، نزّل القسايم الأول من زرار التحميل.', 'Photograph the slip. It is kept on this phone only. Before you delete the app, download your slips with the Download button.')}</div>
    <label>${LT('الشهر', 'Month')}</label>
    <div class="srow2"><select id="slipM">${mos}</select><select id="slipY">${yrs}</select></div>
-   <div class="sacts"><button class="btn" onclick="pickSlip('cam')">${ic('cam', 19)}<span>${LT('ضيف قسيمة (صوّر أو اختار صورة)', 'Add a slip (camera or photo)')}</span></button></div>
-   <input type="file" accept="image/*" id="slipCam" class="sf" onchange="onSlipPick(this)">
+   <div class="sacts"><button class="btn" onclick="pickSlip('lib')">${ic('doc', 19)}<span>${LT('اختار صورة من الصور', 'Choose from Photos')}</span></button><button class="btn sec" onclick="pickSlip('cam')">${ic('cam', 19)}<span>${LT('صوّر القسيمة', 'Photograph the slip')}</span></button></div>
+   <input type="file" accept="image/*" capture="environment" id="slipCam" class="sf" onchange="onSlipPick(this)"><input type="file" accept="image/*" id="slipLib" class="sf" onchange="onSlipPick(this)">
   </div>
   ${SLIP_ERR ? `<div class="card"><div class="small">${SLIP_ERR}</div><div class="sacts"><button class="btn sec" onclick="slipRefresh()">${LT('جرّب تاني', 'Try again')}</button></div></div>` : ''}
   <div class="card"><h2>${LT('القسايم', 'Your slips')}</h2><div id="slipList">${slipRows()}</div>
@@ -1645,7 +1646,7 @@ function slipRows() {
   if (!rows.length && !pend) return `<div class="small">${LT('لسه مفيش قسايم. صوّر أول قسيمة من فوق.', 'No slips yet. Take the first one above.')}</div>`;
   return pend + rows.map(s => `<div class="sitem" onclick="openSlip('${s.id}')"><span class="sthumb empty" id="st_${s.id}"></span><div class="sinfo"><b>${monthLabel(s.month)}</b><span>${slipSize(s.size)}</span></div><button class="sx" onclick="event.stopPropagation();delSlip('${s.id}')" aria-label="${LT('حذف', 'Delete')}">${ic('trash', 17)}</button></div>`).join('')
 }
-function pickSlip(k) { const el = document.getElementById('slipCam'); if (el) el.click() }
+function pickSlip(k) { const el = document.getElementById(k === 'lib' ? 'slipLib' : 'slipCam'); if (el) el.click() }
 function slipThumb(file) {
   return new Promise(res => {
     const url = URL.createObjectURL(file); const img = new Image();
