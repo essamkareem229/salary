@@ -1337,7 +1337,7 @@ function setRate(){const g=i=>document.getElementById(i).value;const v={meal4:g(
 <script>
 // ===== قسايم المرتب: الصور على درايف بتاعك، والبرنامج بيوريك بس =====
 // كل طلب بيشيل الكود؛ من غيره مفيش قايمة ولا صورة.
-const SLIP_API = '__SLIP_API__'; // مفيش سيرفر جاهز: كل واحد بيربط مشروع جوجل بتاعه من شاشة الظبط
+const SLIP_API = 'https://script.google.com/macros/s/AKfycbxvUTVkcxXiT7hzv7x9UWZQ5E1r7zznxR7wI894lcOUaJC7DQUrCvjpi9gDeJLM783M/exec'; // نفس سيرفر القسايم بتاع التطبيق القديم
 const SLIP_URL_LS = 'slip-url-v1';
 function slipUrl() { try { return localStorage.getItem(SLIP_URL_LS) || SLIP_API } catch (e) { return SLIP_API } }
 function setSlipUrl(u) { try { localStorage.setItem(SLIP_URL_LS, u) } catch (e) { } }
@@ -1472,6 +1472,16 @@ function slipsView() {
 }
 function slipSetupView() {
   const u = slipUrl().indexOf('__') === 0 ? '' : slipUrl();
+  if (slipOwn() && !window._slipWiz) return slipsHead() + `<main>
+  <div class="card"><h2>${LT('ادخل كود القسايم', 'Enter your slips code')}</h2>
+   <div class="small">${LT('اكتب نفس الكود اللي كنت بتستخدمه للقسايم في التطبيق القديم، وهتظهر القسايم اللي رفعتها قبل كده.', 'Type the same code you used for slips in the old app, and your saved slips will show up.')}</div>
+   <input id="slipUrlIn" type="hidden" value="${u}">
+   <label>${LT('الكود', 'Code')}</label>
+   <input id="slipKeyIn" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${LT('الكود بتاعك', 'Your code')}">
+   <div class="sacts"><button class="btn" onclick="saveSetup()">${LT('حفظ', 'Save')}</button></div>
+   <div class="small" id="slipKeyErr"></div>
+   <div class="small" style="margin-top:12px"><a href="#" onclick="event.preventDefault();window._slipWiz=1;render()" style="color:var(--muted,#7d8792);text-decoration:underline">${LT('عايز تحفظها على درايف بتاعك بدل كده؟', 'Use your own Drive instead?')}</a></div>
+  </div></main>`
   return slipsHead() + `<main>
   <div class="card"><h2>${LT('ظبط مفردات المرتب', 'Set up your slips')}</h2>
    <div class="small">${LT('أربع خطوات مرة واحدة، وبعدها القسايم بتشتغل لوحدها على درايفك.', 'Four steps, once. After that the slips run on your own Drive.')}</div>
