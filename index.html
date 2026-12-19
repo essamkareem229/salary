@@ -1479,8 +1479,8 @@ function slipsView() {
    <div class="small">${LT('صوّر القسيمة. بتتحفظ على موبايلك بس، ومحدش بيشوفها غيرك. لو هتمسح التطبيق، نزّل القسايم الأول من زرار التحميل.', 'Photograph the slip. It is kept on this phone only. Before you delete the app, download your slips with the Download button.')}</div>
    <label>${LT('الشهر', 'Month')}</label>
    <div class="srow2"><select id="slipM">${mos}</select><select id="slipY">${yrs}</select></div>
-   <div class="sacts"><button class="btn" onclick="pickSlip('cam')">${ic('cam', 19)}<span>${LT('صوّر القسيمة', 'Photograph the slip')}</span></button></div>
-   <input type="file" accept="image/*" capture="environment" id="slipCam" class="sf" onchange="onSlipPick(this)">
+   <div class="sacts"><button class="btn" onclick="pickSlip('cam')">${ic('cam', 19)}<span>${LT('ضيف قسيمة (صوّر أو اختار صورة)', 'Add a slip (camera or photo)')}</span></button></div>
+   <input type="file" accept="image/*" id="slipCam" class="sf" onchange="onSlipPick(this)">
   </div>
   ${SLIP_ERR ? `<div class="card"><div class="small">${SLIP_ERR}</div><div class="sacts"><button class="btn sec" onclick="slipRefresh()">${LT('جرّب تاني', 'Try again')}</button></div></div>` : ''}
   <div class="card"><h2>${LT('القسايم', 'Your slips')}</h2><div id="slipList">${slipRows()}</div>
