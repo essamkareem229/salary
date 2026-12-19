@@ -1,4 +1,4 @@
-const C='salary-v12';const F=['./','index.html','manifest.json','icon-192.png','icon-512.png','icon-180.png','fonts/inter.woff2','fonts/cairo-ar.woff2'];
+const C='salary-v13';const F=['./','index.html','manifest.json','icon-192.png','icon-512.png','icon-180.png','fonts/inter.woff2','fonts/cairo-ar.woff2'];
 // التثبيت: لو نزل ملف وفشل، منسيبش العامل الجديد معلق في التثبيت
 self.addEventListener('install',e=>{e.waitUntil((async()=>{try{const c=await caches.open(C);await c.addAll(F.map(u=>new Request(u,{cache:'reload'}))).catch(()=>c.add(new Request('index.html',{cache:'reload'})).catch(()=>{}))}catch(x){}try{await self.skipWaiting()}catch(x){}})())});
 // التفعيل: مسح الكاش القديم مالوش انهيار، والـ claim بيحصل دايماً
