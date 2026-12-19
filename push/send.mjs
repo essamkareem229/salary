@@ -60,15 +60,17 @@ if (mode === 'gen') {
   keys();
   let issues = []; try { issues = JSON.parse(fs.readFileSync(process.env.ISSUES, 'utf8')) } catch { }
   issues = (Array.isArray(issues) ? issues : []).filter(it => /alerts/i.test(String(it.title || '')));
+  // تسجيلات من غير حساب: التطبيق بيبعتها لـ ntfy.sh، وهنا بنقراها (كل سطر JSON فيه message)
+  try { for (const line of fs.readFileSync(process.env.NTFY, 'utf8').split('\n')) { try { const j = JSON.parse(line); if (j.event === 'message' && j.message) issues.push({ number: 0, title: 'alerts', body: j.message }) } catch { } } } catch { }
   const MAX = 200;
   let a = readSubs();
   const out = [];
   for (const it of issues) {
     const m = String(it.body || '').match(/\{[\s\S]*\}/);
     let s = null; try { s = m && JSON.parse(m[0]) } catch { }
-    if (!s || typeof s.endpoint !== 'string' || !/^https:\/\/[a-z0-9.-]+\//i.test(s.endpoint) || s.endpoint.length > 1000 || !s.keys || typeof s.keys.p256dh !== 'string' || typeof s.keys.auth !== 'string' || s.keys.p256dh.length > 200 || s.keys.auth.length > 100) { out.push({ n: it.number, ok: false }); continue }
+    if (!s || typeof s.endpoint !== 'string' || !/^https:\/\/(web\.push\.apple\.com|fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)\//i.test(s.endpoint) || s.endpoint.length > 1000 || !s.keys || typeof s.keys.p256dh !== 'string' || typeof s.keys.auth !== 'string' || s.keys.p256dh.length > 200 || s.keys.auth.length > 100) { out.push({ n: it.number, ok: false }); continue }
     const sub = { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } };
-    a = a.filter(x => x.endpoint !== sub.endpoint);
+    if (a.some(x => x.endpoint === sub.endpoint)) { out.push({ n: it.number, ok: true }); continue }
     if (a.length >= MAX) { out.push({ n: it.number, ok: false, full: true }); continue }
     const kept = await push([sub], MSG.test);
     if (!kept.length) { out.push({ n: it.number, ok: false }); continue }

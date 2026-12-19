@@ -1319,12 +1319,15 @@ function sameKey(sub,k){try{const a=new Uint8Array(sub.options.applicationServer
 async function pushEnsure(){const r=await navigator.serviceWorker.ready;const k=await pushKey();let s=await r.pushManager.getSubscription();
  if(s&&!sameKey(s,k)){try{await s.unsubscribe()}catch(e){}s=null}
  if(!s)s=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToBytes(k)});return s}
-function pushRegUrl(sub){return 'https://github.com/'+ALERTS_REPO+'/issues/new?title='+encodeURIComponent('alerts')+'&body='+encodeURIComponent(JSON.stringify(sub))}
 // البيانات المنقولة من التطبيق القديم فيها اشتراك مش بتاع الموبايل ده: نعتبر التنبيه مقفول لحد ما يتشغل هنا
 function pushSync(){try{const P=(data.settings||{}).push;if(!P||!P.on)return;if(!pushSup()){P.on=false;save();return}
  navigator.serviceWorker.ready.then(r=>r.pushManager.getSubscription()).then(sub=>{if(!sub||!P.sub||sub.endpoint!==P.sub.endpoint){data.settings.push={on:false,label:P.label};save();if(tab==='settings')render()}}).catch(()=>{})}catch(e){}}
 document.addEventListener('DOMContentLoaded',()=>{setTimeout(pushSync,500)});
-function pushRegister(){const P=(data.settings||{}).push||{};if(!P.sub)return;window.open(pushRegUrl(P.sub),'_blank')}
+// التسجيل من غير أي حساب: كود الموبايل بيروح لـ ntfy.sh، وسيرفر التنبيهات على GitHub بياخده من هناك كل ربع ساعة
+const ALERTS_REG='https://ntfy.sh/hodory-8w59qp2529kpqguuy3ix88ra';
+async function pushRegister(manual){const P=(data.settings||{}).push||{};if(!P.sub)return;
+ try{const r=await fetch(ALERTS_REG,{method:'POST',body:JSON.stringify(P.sub)});if(!r.ok)throw 0;P.sent=Date.now();save();if(tab==='settings')render();if(manual)alert(LT('اتبعت. تنبيه التجربة هييجي خلال ربع ساعة.','Sent. The test alert arrives within 15 minutes.'))}
+ catch(e){alert(LT('مقدرتش أسجل الموبايل. اتأكد إن النت شغال وجرّب تاني.','Could not register this phone. Check your connection and try again.'))}}
 async function pushCheckReg(){try{const P=(data.settings||{}).push||{};if(!P.on||!P.sub||P.reg)return;const r=await fetch('push/subs.json',{cache:'no-store'});if(!r.ok)return;const a=await r.json();if(Array.isArray(a)&&a.some(x=>x&&x.endpoint===P.sub.endpoint)){P.reg=true;save();if(tab==='settings')render()}}catch(e){}}
 async function pushAuto(){const S=data.settings=data.settings||{};
  if(!pushSup()){alert(LT('المتصفح مش بيدعم التنبيهات','This browser does not support notifications'));return}
@@ -1347,7 +1350,7 @@ function pushCard(){const on=pushOn();const sup=pushSup();const P=(data.settings
  if(on&&!P.reg)setTimeout(pushCheckReg,0);
  const st=!sup?`<div class="small">${LT('التنبيهات بتشتغل لما تفتح التطبيق من أيقونته على الشاشة الرئيسية (الآيفون لازم iOS 16.4 أو أحدث).','Alerts work when you open the app from its Home Screen icon (iPhone needs iOS 16.4 or later).')}</div>`
   :!on?`<button class="btn" onclick="pushToggle()"><span>${LT('شغّل التنبيه','Turn on')}</span></button>`
-  :!P.reg?`<div class="small"><b>${LT('خطوة أخيرة:','Last step:')}</b> ${LT('دوس "سجّل الموبايل"، هيفتح GitHub، دوس Create (أو Submit new issue). لو مالكش حساب على GitHub هيطلب منك تعمل واحد ببلاش. بعد دقيقة أو اتنين هيجيلك تنبيه تجربة.','Tap "Register this phone". GitHub opens; tap Create (or Submit new issue). If you have no GitHub account it asks you to make a free one. A test alert arrives a minute or two later.')}</div><button class="btn" onclick="pushRegister()"><span>${LT('سجّل الموبايل','Register this phone')}</span></button><button class="btn sec" onclick="pushToggle()"><span>${LT('اقفل التنبيه','Turn off')}</span></button>`
+  :!P.reg?`<div class="small">${P.sent?LT('الموبايل اتبعت للتسجيل. تنبيه التجربة هييجي خلال ربع ساعة، وبعدها هيكتب هنا إن التنبيه شغال.','This phone was sent for registration. A test alert arrives within 15 minutes, then this will say alerts are on.'):LT('الموبايل لسه ماتسجلش. دوس سجّل الموبايل.','This phone is not registered yet. Tap Register this phone.')}</div><button class="btn ${P.sent?'sec':''}" onclick="pushRegister(true)"><span>${P.sent?LT('ابعت التسجيل تاني','Send registration again'):LT('سجّل الموبايل','Register this phone')}</span></button><button class="btn sec" onclick="pushToggle()"><span>${LT('اقفل التنبيه','Turn off')}</span></button>`
   :`<div class="small">${LT('التنبيه شغال على الموبايل ده ✓','Alerts are on for this phone ✓')}</div><button class="btn sec" onclick="pushToggle()"><span>${LT('اقفل التنبيه','Turn off')}</span></button>`;
  return `<div class="card"><h2>${LT('تنبيه ٨ الصبح و٤ العصر','Alerts at 8 AM and 4 PM')}</h2><div class="small">${LT('٨ الصبح لو لسه مسجلتش يومك، و٤ العصر بيسألك لو قاعد اوفر تايم. ماعدا الجمعة، وممكن يتأخر شوية عن معاده. مفيش أي حاجة عن فلوسك بتطلع برة الموبايل.','8 AM if you have not logged your day, and 4 PM to ask about overtime. Not on Fridays, and it can come a little late. Nothing about your pay leaves the phone.')}</div>${st}</div>`}
 async function pushToggle(){const S=data.settings=data.settings||{};

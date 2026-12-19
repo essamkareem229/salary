@@ -1,9 +1,10 @@
 # تنبيه ٨ الصبح و٤ العصر بتوقيت القاهرة (ماعدا الجمعة).
-# GitHub ممكن يأخر المواعيد شوية، فبيشتغل كل ٢٠ دقيقة في الساعات دي ويبعت مرة واحدة بس في اليوم لكل تنبيه.
+# GitHub ممكن يأخر المواعيد شوية، فبيشتغل كل ربع ساعة ويبعت مرة واحدة بس في اليوم لكل تنبيه.
+# وكل مرة بيضيف الموبايلات الجديدة اللي سجلت من التطبيق (من غير حساب GitHub) عن طريق ntfy.sh.
 name: alerts
 on:
   schedule:
-    - cron: '*/20 5-8,13-16 * * *'
+    - cron: '*/15 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -57,7 +58,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh issue list --repo "${{ github.repository }}" --state open --limit 100 --json number,title,body > "$RUNNER_TEMP/issues.json"
-          ISSUES="$RUNNER_TEMP/issues.json" RESULT="$RUNNER_TEMP/result.txt" node push/send.mjs add
+          curl -sf --max-time 30 "https://ntfy.sh/hodory-8w59qp2529kpqguuy3ix88ra/json?poll=1&since=all" > "$RUNNER_TEMP/ntfy.txt" || true
+          ISSUES="$RUNNER_TEMP/issues.json" NTFY="$RUNNER_TEMP/ntfy.txt" RESULT="$RUNNER_TEMP/result.txt" node push/send.mjs add
 
       - name: is it time?
         id: slot
@@ -102,7 +104,7 @@ jobs:
         run: |
           [ -f "$RUNNER_TEMP/result.txt" ] || exit 0
           while read -r n st; do
-            [ -n "$n" ] || continue
+            [ -n "$n" ] && [ "$n" != "0" ] || continue
             case "$st" in
               ok) msg="تمام، الموبايل ده اتسجل في التنبيهات." ;;
               full) msg="التنبيهات وصلت للحد الأقصى من الموبايلات." ;;
