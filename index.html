@@ -1337,7 +1337,7 @@ function setRate(){const g=i=>document.getElementById(i).value;const v={meal4:g(
 <script>
 // ===== قسايم المرتب: الصور على درايف بتاعك، والبرنامج بيوريك بس =====
 // كل طلب بيشيل الكود؛ من غيره مفيش قايمة ولا صورة.
-const SLIP_API = 'https://script.google.com/macros/s/AKfycbxvUTVkcxXiT7hzv7x9UWZQ5E1r7zznxR7wI894lcOUaJC7DQUrCvjpi9gDeJLM783M/exec'; // نفس سيرفر القسايم بتاع التطبيق القديم
+const SLIP_API = '__SLIP_API__'; // القسايم بتتحفظ على الموبايل نفسه (slipApi تحت)، من غير سيرفر
 const SLIP_URL_LS = 'slip-url-v1';
 function slipUrl() { try { return localStorage.getItem(SLIP_URL_LS) || SLIP_API } catch (e) { return SLIP_API } }
 function setSlipUrl(u) { try { localStorage.setItem(SLIP_URL_LS, u) } catch (e) { } }
@@ -1375,7 +1375,7 @@ const SLIP_MAX = 8 * 1024 * 1024;
 let SLIPS = null, SLIP_ERR = null, SLIP_BUSY = 0, PENDING = [], _slipUrl = null, _slipBlob = null, _slipBlobId = null;
 
 /* ---------- الكود ---------- */
-function slipKey() { try { return localStorage.getItem(SLIP_KEY_LS) || '' } catch (e) { return '' } }
+function slipKey() { return 'local' } // مفيش كود: القسايم على الموبايل
 function setSlipKey(k) { try { localStorage.setItem(SLIP_KEY_LS, k) } catch (e) { } }
 function clearSlipKey() { try { localStorage.removeItem(SLIP_KEY_LS) } catch (e) { } }
 
@@ -1406,29 +1406,47 @@ function slipPersist() { try { if (navigator.storage && navigator.storage.persis
 function slipPendingLoad() { return slipAllMeta().then(rows => { PENDING = rows || []; return PENDING }).catch(() => { PENDING = []; return PENDING }) }
 
 /* ---------- النداء للسيرفر ---------- */
-async function slipApi(body, ms) {
-  { const su = slipUrl(); if (!su || su.indexOf('__') === 0) throw new Error('nourl') }
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms || 90000);
-  let r, txt;
-  try {
-    r = await fetch(slipUrl(), {
-      method: 'POST', cache: 'no-store', redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ key: slipKey() }, body)), signal: ctl.signal
-    });
-    txt = await r.text();
-  } catch (e) { throw new Error('net') } finally { clearTimeout(t) }
-  let j = null; try { j = JSON.parse(txt) } catch (e) { }
-  if (!j) throw new Error('bad');
-  if (!j.ok) throw new Error(j.error || 'err');
-  return j;
+// القسايم بتتحفظ على الموبايل نفسه (IndexedDB)، من غير سيرفر ولا كود
+const SLIP_LDB = 'salary-slips-local';
+function slipLdb() {
+  return new Promise((res, rej) => {
+    let r; try { r = indexedDB.open(SLIP_LDB, 1) } catch (e) { rej(e); return }
+    r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'id' }); if (!d.objectStoreNames.contains('blobs')) d.createObjectStore('blobs') };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error || new Error('db')); r.onblocked = () => rej(new Error('blocked'))
+  })
+}
+async function slipApi(body) {
+  const a = body && body.action;
+  let db; try { db = await slipLdb() } catch (e) { throw new Error('db') }
+  const done = tx => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error || new Error('db')); tx.onabort = () => rej(tx.error || new Error('db')) });
+  if (a === 'list') { const items = await idbReq(db.transaction('meta', 'readonly').objectStore('meta').getAll()); return { ok: true, items: items || [] } }
+  if (a === 'upload') {
+    const m = String(body.month || ''), t = String(body.type || 'image/jpeg');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new Error('month');
+    const blob = blobOfB64(body.data, t); if (!blob.size) throw new Error('empty');
+    const all = await idbReq(db.transaction('meta', 'readonly').objectStore('meta').getAll());
+    const dup = (all || []).find(x => x.cid && x.cid === body.cid); if (dup) return Object.assign({ ok: true }, dup);
+    const ext = t === 'image/png' ? 'png' : t === 'image/webp' ? 'webp' : 'jpg';
+    const n = (all || []).filter(x => x.month === m).length;
+    const meta = { id: 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: m + ' Salary slip' + (n ? ' (' + (n + 1) + ')' : '') + '.' + ext, size: blob.size, type: t, created: new Date().toISOString(), month: m, cid: String(body.cid || '') };
+    const tx = db.transaction(['meta', 'blobs'], 'readwrite'); tx.objectStore('meta').put(meta); tx.objectStore('blobs').put(blob, meta.id); await done(tx);
+    return Object.assign({ ok: true }, meta)
+  }
+  if (a === 'get') {
+    const tx = db.transaction(['meta', 'blobs'], 'readonly');
+    const meta = await idbReq(tx.objectStore('meta').get(body.id)); const blob = await idbReq(tx.objectStore('blobs').get(body.id));
+    if (!blob) throw new Error('missing');
+    return { ok: true, data: await b64Of(blob), type: (meta && meta.type) || blob.type || 'image/jpeg' }
+  }
+  if (a === 'remove') { const tx = db.transaction(['meta', 'blobs'], 'readwrite'); tx.objectStore('meta').delete(body.id); tx.objectStore('blobs').delete(body.id); await done(tx); return { ok: true } }
+  return { ok: true }
 }
 function slipMsg(e) {
   const c = String((e && e.message) || e);
   if (c === 'auth') return LT('الكود غلط. الصقه تاني.', 'That code is not right. Paste it again.');
   if (c === 'size') return LT('الصورة كبيرة على الرفع. جرّب صورة أصغر.', 'That image is too large to upload. Try a smaller one.');
   if (c === 'net') return LT('مفيش نت. الصورة محفوظة هنا وهترفع لوحدها لما النت يرجع.', 'No connection. The image is held here and will upload by itself when you are back online.');
-  return LT('مقدرتش أوصل للدرايف. جرّب تاني.', 'Could not reach Drive. Try again.');
+  return LT('مقدرتش أحفظ أو أفتح الصورة على الموبايل. جرّب تاني.', 'Could not save or open the image on this phone. Try again.');
 }
 function b64Of(blob) {
   return new Promise((res, rej) => {
@@ -1448,7 +1466,7 @@ function nowMonth() { try { return periodKeyFor(new Date()) } catch (e) { const 
 function monthLabel(k) { const a = String(k || '').split('-').map(Number); if (!a[0] || !a[1]) return ''; return (LANG === 'ar' ? AR_MONTHS[a[1] - 1] : EN_MONTHS[a[1] - 1]) + ' ' + a[0] }
 function slipDate(ts) { const d = new Date(ts); return d.getDate() + ' ' + (LANG === 'ar' ? AR_MONTHS[d.getMonth()] : EN_MONTHS[d.getMonth()]) + ' ' + d.getFullYear() }
 function slipSize(n) { n = Number(n || 0); return n > 1048576 ? (Math.round(n / 104857.6) / 10) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB' }
-function slipsHead() { return `<header><div class="nav"><div class="t" style="flex:1">${LT('القسايم', 'Slips')}<small>${LT('صور مرتبك، محفوظة على درايف بتاعك', 'Your salary slips, kept in your own Drive')}</small></div></div></header>` }
+function slipsHead() { return `<header><div class="nav"><div class="t" style="flex:1">${LT('القسايم', 'Slips')}<small>${LT('صور مرتبك، محفوظة على موبايلك', 'Your salary slips, kept on this phone')}</small></div></div></header>` }
 
 /* ---------- الشاشة ---------- */
 function slipsView() {
@@ -1458,7 +1476,7 @@ function slipsView() {
   let mos = ''; for (let m = 1; m <= 12; m++) mos += `<option value="${pad(m)}"${m === nmn ? ' selected' : ''}>${LANG === 'ar' ? AR_MONTHS[m - 1] : EN_MONTHS[m - 1]}</option>`;
   return slipsHead() + `<main>
   <div class="card"><h2>${LT('اضافة قسيمة', 'Add a slip')}</h2>
-   <div class="small">${LT('صوّر القسيمة. بتروح على درايف بتاعك على طول، ومحدش بيشوفها غيرك.', 'Photograph the slip. It goes straight to your own Drive, and nobody else can see it.')}</div>
+   <div class="small">${LT('صوّر القسيمة. بتتحفظ على موبايلك بس، ومحدش بيشوفها غيرك. لو هتمسح التطبيق، نزّل القسايم الأول من زرار التحميل.', 'Photograph the slip. It is kept on this phone only. Before you delete the app, download your slips with the Download button.')}</div>
    <label>${LT('الشهر', 'Month')}</label>
    <div class="srow2"><select id="slipM">${mos}</select><select id="slipY">${yrs}</select></div>
    <div class="sacts"><button class="btn" onclick="pickSlip('cam')">${ic('cam', 19)}<span>${LT('صوّر القسيمة', 'Photograph the slip')}</span></button></div>
@@ -1466,7 +1484,6 @@ function slipsView() {
   </div>
   ${SLIP_ERR ? `<div class="card"><div class="small">${SLIP_ERR}</div><div class="sacts"><button class="btn sec" onclick="slipRefresh()">${LT('جرّب تاني', 'Try again')}</button></div></div>` : ''}
   <div class="card"><h2>${LT('القسايم', 'Your slips')}</h2><div id="slipList">${slipRows()}</div>
-   <div class="small" style="margin-top:12px"><a href="#" onclick="event.preventDefault();forgetSlipKey()" style="color:var(--muted,#7d8792);text-decoration:underline">${LT('تغيير الكود', 'Change the code')}</a></div>
   </div>
   </main>`
 }
@@ -1740,7 +1757,7 @@ async function downloadSlip(id) {
   setTimeout(() => { try { URL.revokeObjectURL(url) } catch (e) { } }, 15000);
 }
 async function delSlip(id) {
-  if (!confirm(LT('تمسح القسيمة دي من درايف كمان؟', 'Delete this slip from your Drive as well?'))) return;
+  if (!confirm(LT('تمسح القسيمة دي؟', 'Delete this slip?'))) return;
   try { await slipApi({ action: 'remove', id: id }, 45000) }
   catch (e) { alert(slipMsg(e)); return }
   SLIPS = (SLIPS || []).filter(s => s.id !== id);
