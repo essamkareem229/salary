@@ -1,6 +1,6 @@
 // تنبيهات حضوري: بيشتغل من GitHub Actions بس (الملف ده مش جزء من التطبيق).
 // gen: يعمل مفاتيح VAPID مرة واحدة ويحفظ الخاص في كاش الـ Actions والعام في push/vapid-public.txt
-// add: يضيف اشتراك موبايل من issue (BODY)، ويبعتله تنبيه تجربة
+// add: يضيف كل طلبات التسجيل المفتوحة (ISSUES) ويبعت لكل موبايل تنبيه تجربة
 // slot: يقول هل دلوقتي وقت تنبيه الصبح (am) أو العصر (pm) بتوقيت القاهرة
 // send am|pm: يبعت التنبيه لكل الموبايلات المتسجلة
 import fs from 'node:fs';
@@ -56,16 +56,26 @@ if (mode === 'gen') {
   const k = JSON.parse(fs.readFileSync(KEYFILE, 'utf8'));
   fs.writeFileSync(PUBFILE, k.publicKey + '\n');
 } else if (mode === 'add') {
+  // بيقرا كل طلبات التسجيل المفتوحة (من أي حد) من ملف ISSUES، ويكتب نتيجة كل طلب في RESULT
   keys();
-  const body = String(process.env.BODY || '');
-  const m = body.match(/\{[\s\S]*\}/);
-  let s = null; try { s = m && JSON.parse(m[0]) } catch { }
-  if (!s || typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint) || !s.keys || !s.keys.p256dh || !s.keys.auth) { console.log('الكود مش صحيح'); process.exit(1) }
-  const sub = { endpoint: s.endpoint, keys: { p256dh: String(s.keys.p256dh), auth: String(s.keys.auth) } };
-  const a = readSubs().filter(x => x.endpoint !== sub.endpoint);
-  a.push(sub);
+  let issues = []; try { issues = JSON.parse(fs.readFileSync(process.env.ISSUES, 'utf8')) } catch { }
+  issues = (Array.isArray(issues) ? issues : []).filter(it => /alerts/i.test(String(it.title || '')));
+  const MAX = 200;
+  let a = readSubs();
+  const out = [];
+  for (const it of issues) {
+    const m = String(it.body || '').match(/\{[\s\S]*\}/);
+    let s = null; try { s = m && JSON.parse(m[0]) } catch { }
+    if (!s || typeof s.endpoint !== 'string' || !/^https:\/\/[a-z0-9.-]+\//i.test(s.endpoint) || s.endpoint.length > 1000 || !s.keys || typeof s.keys.p256dh !== 'string' || typeof s.keys.auth !== 'string' || s.keys.p256dh.length > 200 || s.keys.auth.length > 100) { out.push({ n: it.number, ok: false }); continue }
+    const sub = { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } };
+    a = a.filter(x => x.endpoint !== sub.endpoint);
+    if (a.length >= MAX) { out.push({ n: it.number, ok: false, full: true }); continue }
+    const kept = await push([sub], MSG.test);
+    if (!kept.length) { out.push({ n: it.number, ok: false }); continue }
+    a.push(sub); out.push({ n: it.number, ok: true });
+  }
   writeSubs(a);
-  await push([sub], MSG.test);
+  fs.writeFileSync(process.env.RESULT, out.map(o => `${o.n} ${o.ok ? 'ok' : (o.full ? 'full' : 'bad')}`).join('\n') + (out.length ? '\n' : ''));
 } else if (mode === 'slot') {
   const t = cairo();
   let slot = '';
